@@ -1,0 +1,20 @@
+# Ignore everything by default, including files inside allowed directories.
+*
+
+# Repository and development configuration.
+!/.gitignore
+!/.editorconfig
+!/.golangci.yml
+!/.markdownlint-cli2.yaml
+!/.yamlfmt
+!/Makefile
+!/go.mod
+
+# Allow directory traversal, then allow individual source files explicitly.
+!/cmd/
+!/cmd/getskills/
+!/cmd/getskills/main.go
+!/getskills/
+!/getskills/getskills.go
+
+# Add new files and their parent directories explicitly before staging them.
