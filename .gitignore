@@ -18,3 +18,51 @@
 !/getskills/getskills.go
 
 # Add new files and their parent directories explicitly before staging them.
+
+# Initial implementation, tests, and dependency checksums.
+!/go.sum
+!/getskills/parser.go
+!/getskills/render.go
+!/getskills/getskills_unit_test.go
+!/cmd/getskills/main_unit_test.go
+!/README.md
+
+# Saved test corpus and real-command tests; bin/ stays ignored.
+!/cmd/getskills/main_e2e_test.go
+!/testdata/
+!/testdata/empty/
+!/testdata/expected/
+!/testdata/invalid/
+!/testdata/skills/
+!/testdata/invalid/duplicate/
+!/testdata/invalid/missing-description/
+!/testdata/invalid/mixed/
+!/testdata/skills/.agents/
+!/testdata/skills/archive/
+!/testdata/skills/docs/
+!/testdata/skills/go/
+!/testdata/invalid/mixed/a-good/
+!/testdata/invalid/mixed/z-bad/
+!/testdata/skills/.agents/.nested/
+!/testdata/skills/.agents/review/
+!/testdata/README.md
+!/testdata/expected/allowed.json
+!/testdata/expected/default.json
+!/testdata/expected/default.md
+!/testdata/expected/default.xml
+!/testdata/expected/go-only.json
+!/testdata/expected/ignored-allow.json
+!/testdata/expected/nested.json
+!/testdata/skills/go/SKILL.md
+!/testdata/skills/docs/SKILL.md
+!/testdata/skills/archive/SKILL.md
+!/testdata/skills/.agents/review/SKILL.md
+!/testdata/skills/.agents/.nested/SKILL.md
+!/testdata/invalid/duplicate/SKILL.md
+!/testdata/invalid/missing-description/SKILL.md
+!/testdata/invalid/mixed/a-good/SKILL.md
+!/testdata/invalid/mixed/z-bad/SKILL.md
+!/testdata/empty/.keep
+
+# Project license.
+!/LICENSE

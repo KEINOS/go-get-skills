@@ -2,126 +2,146 @@
 package getskills
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
-// Skill contains a skill name, description, and Markdown body.
+// ErrInvalidOptions indicates an invalid exploration rule.
+var ErrInvalidOptions = errors.New("invalid exploration options")
+
+// Skill contains skill metadata, its root-relative file path, and its Markdown body.
 type Skill struct {
-	Name        string
-	Description string
-	Body        string
+	Name        string `json:"name"        xml:"name"`
+	Description string `json:"description" xml:"description"`
+	Path        string `json:"path"        xml:"path"`
+	Body        string `json:"-"           xml:"-"`
 }
 
-// GetSkills discovers SKILL.md files under pathDir and retrieves their skill information.
-func GetSkills(pathDir string) ([]Skill, error) {
-	// Implement the logic to retrieve all skills from the specified directory
-	// and return them as a slice of Skill structs along with any error encountered.
-	pathDir = filepath.Clean(pathDir)
+// Options controls root-relative exclusions and explicit access to hidden directories.
+// Ignore takes precedence over Allow. Rules are literal paths, not glob patterns.
+type Options struct {
+	Ignore []string
+	Allow  []string
+}
 
-	pathFiles, err := findSkillMd(os.DirFS(pathDir))
+// GetSkills recursively reads skills with default exploration rules.
+func GetSkills(root string) ([]Skill, error) {
+	return Scan(root, Options{Ignore: nil, Allow: nil})
+}
+
+// Scan reads skills in path order. Hidden entries and descendant symlinks are
+// excluded unless a hidden directory is explicitly allowed. No partial result
+// is returned when discovery, reading, or parsing fails.
+func Scan(root string, options Options) ([]Skill, error) {
+	rules, err := normalizeOptions(options)
 	if err != nil {
-		return nil, wrapError(err, "failed to find skill files in directory: %s", pathDir)
+		return nil, err
 	}
 
-	skills := make([]Skill, 0, len(pathFiles))
+	directory, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open root %q: %w", root, err)
+	}
+	defer func() { _ = directory.Close() }()
 
-	for _, pathFile := range pathFiles {
-		skill, err := getSkill(pathFile)
-		if err != nil {
-			return nil, wrapError(err, "failed to get skill from file: %s", pathFile)
-		}
+	collector := scanner{directory: directory, rules: rules, skills: make([]Skill, 0)}
 
-		skills = append(skills, skill)
+	err = fs.WalkDir(directory.FS(), ".", collector.visit)
+	if err != nil {
+		return nil, fmt.Errorf("scan %q: %w", root, err)
 	}
 
-	return skills, nil
+	slices.SortFunc(collector.skills, func(left, right Skill) int { return cmp.Compare(left.Path, right.Path) })
+
+	return collector.skills, nil
 }
 
-func findSkillMd(pathDir fs.FS) ([]string, error) {
-	// Implement the logic to find all skill markdown files (SKILL.md) in the
-	// specified directory and return their paths as a slice of strings along
-	// with any error encountered.
-	const (
-		targetFileName = "SKILL.md"
-		currDir        = "."
-	)
+type scanner struct {
+	directory *os.Root
+	rules     Options
+	skills    []Skill
+}
 
-	var pathFiles []string
+func (scan *scanner) visit(path string, entry fs.DirEntry, walkErr error) error {
+	if walkErr != nil {
+		return fmt.Errorf("access %q: %w", path, walkErr)
+	}
 
-	fn := func(path string, dirEnt fs.DirEntry, err error) error {
-		if err != nil {
-			return wrapError(err, "failed to access path: %s", path)
-		}
-
-		// 不要な隠しディレクトリ（.gitなど）をスキップしたい場合はここで弾けます
-		if dirEnt.IsDir() && dirEnt.Name() == ".git" {
+	if path != "." && scan.rules.excluded(path, entry.Name()) {
+		if entry.IsDir() {
 			return fs.SkipDir
 		}
 
-		// ディレクトリではなく、ファイル名が完全一致で "SKILL.md" の場合
-		if !dirEnt.IsDir() && dirEnt.Name() == targetFileName {
-			// OS固有のパス区切り文字（Windowsなら \ ）に変換したい場合は filepath.FromSlash(path) を使用
-			pathFiles = append(pathFiles, filepath.FromSlash(path))
+		return nil
+	}
+
+	if entry.IsDir() || !entry.Type().IsRegular() || entry.Name() != "SKILL.md" {
+		return nil
+	}
+
+	content, err := scan.directory.ReadFile(filepath.FromSlash(path))
+	if err != nil {
+		return fmt.Errorf("read %q: %w", path, err)
+	}
+
+	skill, err := parseSkillMd(string(content))
+	if err != nil {
+		return fmt.Errorf("parse %q: %w", path, err)
+	}
+
+	skill.Path = path
+	scan.skills = append(scan.skills, skill)
+
+	return nil
+}
+
+func normalizeOptions(options Options) (Options, error) {
+	result := Options{Ignore: make([]string, 0, len(options.Ignore)), Allow: make([]string, 0, len(options.Allow))}
+	for _, group := range []struct {
+		input  []string
+		output *[]string
+	}{
+		{options.Ignore, &result.Ignore}, {options.Allow, &result.Allow},
+	} {
+		for _, path := range group.input {
+			if path == "" || filepath.IsAbs(path) {
+				return Options{}, fmt.Errorf("path %q must be root-relative: %w", path, ErrInvalidOptions)
+			}
+
+			clean := filepath.ToSlash(filepath.Clean(path))
+			if !fs.ValidPath(clean) {
+				return Options{}, fmt.Errorf("path %q leaves the root: %w", path, ErrInvalidOptions)
+			}
+
+			*group.output = append(*group.output, clean)
 		}
-
-		return nil
 	}
 
-	err := fs.WalkDir(pathDir, currDir, fn)
-	if err != nil {
-		return nil, wrapError(err, "failed to walk directory: %s", err)
-	}
-
-	return pathFiles, nil
+	return result, nil
 }
 
-func getSkill(pathFile string) (Skill, error) {
-	// Implement the logic to read a skill from the specified file path
-	// and return it as a Skill struct along with any error encountered.
-	pathFile = filepath.Clean(pathFile)
-
-	content, err := os.ReadFile(pathFile)
-	if err != nil {
-		return Skill{}, wrapError(err, "failed to read file: %s", pathFile)
+func (options Options) excluded(path, name string) bool {
+	for _, ignored := range options.Ignore {
+		if ignored == "." || path == ignored || strings.HasPrefix(path, ignored+"/") {
+			return true
+		}
 	}
 
-	return parseSkillMd(string(content)), nil
-}
-
-func parseSkillMd(skillTxt string) Skill {
-	// Implement the logic to retrieve the skill name, description, and other
-	// relevant information from the specified SKILL.md file's front matter.
-
-	// reference the below code for parsing front matter in markdown files
-	//nolint:lll // Keep the reference URL intact.
-	// https://raw.githubusercontent.com/KEINOS/skillmd-frontmatter-validator/refs/heads/main/cmd/validate-skillmd-frontmatter/main.go
-	skill := Skill{
-		Name:        "Example Skill Name",        // retrieve this from skillTxt
-		Description: "Example Skill Description", // retrieve this from skillTxt
-		Body:        skillTxt,                    // placeholder. retrieve the body content
+	if !strings.HasPrefix(name, ".") {
+		return false
 	}
 
-	return skill
-}
-
-// wrapError wraps the given error with the provided format string and arguments.
-// If args are not provided, format is used as the error message.
-// If the error is nil, it returns nil.
-func wrapError(err error, format string, args ...any) error {
-	if err == nil {
-		return nil
+	for _, allowed := range options.Allow {
+		if path == allowed || strings.HasPrefix(allowed, path+"/") {
+			return false
+		}
 	}
 
-	const formatLen = 2
-
-	if len(args) > formatLen {
-		errMsg := fmt.Sprintf(format, args...)
-
-		return fmt.Errorf("%s: %w", errMsg, err)
-	}
-
-	return fmt.Errorf("%s: %w", format, err)
+	return true
 }

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+ xmlFormat = "xml"
+	ignoreFlag      = "--ignore"
+	formatFlag      = "--format"
+	allowFlag       = "--allow"
+	hiddenDirectory = ".agents"
+	outsideRule     = "../outside"
+	helpHeading     = "Usage:"
+	versionFlag     = "--version"
+	markdownFormat  = "markdown"
+)
+
+func TestRun(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	content := []byte("---\nname: go\ndescription: Go skills\n---\n")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "SKILL.md"), content, 0o600))
+
+	for name, testCase := range map[string]struct {
+		args     []string
+		code     int
+		contains string
+	}{
+		"json":           {[]string{root}, 0, `"name":"go"`},
+		xmlFormat:            {[]string{formatFlag, xmlFormat, root}, 0, "<skills>"},
+		markdownFormat:   {[]string{"--format=markdown", root}, 0, "**go**"},
+		"help":           {[]string{"--help"}, 0, helpHeading},
+		"short help":     {[]string{"-h"}, 0, helpHeading},
+		"version":        {[]string{versionFlag}, 0, "getskills"},
+		"unknown flag":   {[]string{"--unknown"}, 2, ""},
+		"invalid format": {[]string{formatFlag, "csv", root}, 2, ""},
+		"extra roots":    {[]string{root, root}, 2, ""},
+		"missing root":   {[]string{filepath.Join(root, "missing")}, 1, ""},
+		"invalid ignore": {[]string{ignoreFlag, outsideRule, root}, 2, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var stdout, stderr bytes.Buffer
+
+			code := run(testCase.args, &stdout, &stderr)
+			assert.Equal(t, testCase.code, code)
+
+			if testCase.code == 0 {
+				assert.Contains(t, stdout.String(), testCase.contains)
+				assert.Empty(t, stderr.String())
+			} else {
+				assert.Empty(t, stdout.String())
+				assert.NotEmpty(t, stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunNoPartialOutput(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "SKILL.md"), []byte("---\nname: go\n---\n"), 0o600))
+
+	var stdout, stderr bytes.Buffer
+	assert.Equal(t, 1, run([]string{root}, &stdout, &stderr))
+	assert.Empty(t, stdout.String())
+	assert.Contains(t, stderr.String(), "SKILL.md")
+}
+
+func TestRunRulesAndEmpty(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	content := []byte("---\nname: go\ndescription: Go skills\n---\n")
+
+	for _, directory := range []string{hiddenDirectory, ".other", "skip", "skip-too"} {
+		path := filepath.Join(root, directory)
+		require.NoError(t, os.MkdirAll(path, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(path, "SKILL.md"), content, 0o600))
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	args := []string{allowFlag, hiddenDirectory, allowFlag, ".other", ignoreFlag, "skip", ignoreFlag, "skip-too", root}
+	assert.Equal(t, 0, run(args, &stdout, &stderr))
+	assert.Contains(t, stdout.String(), ".agents/SKILL.md")
+	assert.Contains(t, stdout.String(), ".other/SKILL.md")
+	assert.NotContains(t, stdout.String(), "skip")
+	assert.Empty(t, stderr.String())
+	stdout.Reset()
+	assert.Equal(t, 0, run([]string{t.TempDir()}, &stdout, &stderr))
+	assert.Equal(t, "[]\n", stdout.String())
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(_ []byte) (int, error) {
+	return 0, nil
+}
+
+func TestRunWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	assert.Equal(t, exitFailure, run([]string{versionFlag}, shortWriter{}, &stderr))
+	assert.Contains(t, stderr.String(), io.ErrShortWrite.Error())
+}

@@ -1,0 +1,3 @@
+- **archived** (`archive/SKILL.md`): Archived reference.
+- **docs** (`docs/SKILL.md`): Write clear documentation. Include examples.
+- **go** (`go/SKILL.md`): Develop Go. Run tests.

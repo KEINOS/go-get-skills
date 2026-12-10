@@ -1,0 +1,222 @@
+package getskills
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const samplePathA = "a/SKILL.md"
+
+const (
+	jsonFormat     = "json"
+	xmlFormat      = "xml"
+	markdownFormat = "markdown"
+)
+
+func writeSkill(t *testing.T, root, path, content string) {
+	t.Helper()
+
+	target := filepath.Join(root, filepath.FromSlash(path))
+	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o700))
+	require.NoError(t, os.WriteFile(target, []byte(content), 0o600))
+}
+
+func TestScan(t *testing.T) {
+	const hidden = ".agents"
+
+	t.Parallel()
+	root := t.TempDir()
+
+	valid := "---\nname: go\ndescription: |\n  Develop Go.\n  Run tests.\nextra: ignored\n---\nBody\n"
+	for _, path := range []string{
+		"SKILL.md", "z/SKILL.md", samplePathA, ".git/SKILL.md",
+		".agents/SKILL.md", ".agents/.hidden/SKILL.md", ".outer/.inner/skills/SKILL.md",
+	} {
+		writeSkill(t, root, path, valid)
+	}
+
+	require.NoError(t, os.Symlink(filepath.Join(root, "a"), filepath.Join(root, "linked")))
+	require.NoError(t, os.Symlink(filepath.Join(root, "a", "SKILL.md"), filepath.Join(root, "z", "link.md")))
+	skills, err := GetSkills(root)
+	require.NoError(t, err)
+	require.Len(t, skills, 3)
+	assert.Equal(t, []string{"SKILL.md", samplePathA, "z/SKILL.md"},
+		[]string{skills[0].Path, skills[1].Path, skills[2].Path})
+	assert.Equal(t, "Develop Go.\nRun tests.\n", skills[0].Description)
+	assert.Equal(t, "Body\n", skills[0].Body)
+
+	options := Options{Ignore: []string{"z", ".agents/.hidden"}, Allow: []string{hidden, ".outer/.inner/skills"}}
+	skills, err = Scan(root, options)
+	require.NoError(t, err)
+	require.Len(t, skills, 4)
+	assert.Equal(t, ".agents/SKILL.md", skills[0].Path)
+	assert.Equal(t, ".outer/.inner/skills/SKILL.md", skills[1].Path)
+	skills, err = Scan(root, Options{Ignore: []string{hidden}, Allow: []string{hidden}})
+	require.NoError(t, err)
+	assert.Len(t, skills, 3)
+	alias := filepath.Join(t.TempDir(), "root")
+	require.NoError(t, os.Symlink(root, alias))
+	skills, err = GetSkills(alias)
+	require.NoError(t, err)
+	assert.Len(t, skills, 3)
+}
+
+func TestInvalidFrontMatter(t *testing.T) {
+	t.Parallel()
+
+	for name, content := range map[string]string{
+		"missing": "No header\n", "unclosed": "---\nname: go\n", "invalid YAML": "---\nname: [\n---\n",
+		"missing description": "---\nname: go\n---\n", "non string": "---\nname: 42\ndescription: text\n---\n",
+		"blank":       "---\nname: ' '\ndescription: text\n---\n",
+		"duplicate":   "---\nname: go\nname: other\ndescription: text\n---\n",
+		"non mapping": "---\n- go\n---\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeSkill(t, root, "SKILL.md", content)
+			skills, err := GetSkills(root)
+			require.Error(t, err)
+			assert.Nil(t, skills)
+			assert.Contains(t, err.Error(), "SKILL.md")
+		})
+	}
+}
+
+func TestScanFailuresAndEmpty(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	skills, err := GetSkills(root)
+	require.NoError(t, err)
+	assert.NotNil(t, skills)
+	assert.Empty(t, skills)
+
+	_, err = GetSkills(filepath.Join(root, "missing"))
+	require.Error(t, err)
+
+	for _, path := range []string{"../outside", "/absolute", ""} {
+		_, err = Scan(root, Options{Ignore: []string{path}, Allow: nil})
+		require.ErrorIs(t, err, ErrInvalidOptions)
+	}
+
+	writeSkill(t, root, "SKILL.md", "---\r\nname: go\r\ndescription: text\r\n---\r\nbody\r\n")
+	skills, err = GetSkills(root)
+	require.NoError(t, err)
+	assert.Equal(t, "go", skills[0].Name)
+
+	_, err = GetSkills(filepath.Join(root, "SKILL.md"))
+	require.Error(t, err)
+}
+
+func TestRender(t *testing.T) {
+	t.Parallel()
+
+	skill := Skill{Name: "go", Description: "Develop Go.", Path: "go/SKILL.md", Body: "private body"}
+
+	for format, expected := range map[string]string{
+		jsonFormat: "[{\"name\":\"go\",\"description\":\"Develop Go.\",\"path\":\"go/SKILL.md\"}]\n",
+		xmlFormat: "<skills><skill><name>go</name><description>Develop Go.</description>" +
+			"<path>go/SKILL.md</path></skill></skills>\n",
+		markdownFormat: "- **go** (`go/SKILL.md`): Develop Go.\n",
+	} {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+
+			data, err := Render([]Skill{skill}, format)
+			require.NoError(t, err)
+			assert.Equal(t, expected, string(data))
+		})
+	}
+
+	for format, expected := range map[string]string{
+ jsonFormat: "[]\n", xmlFormat: "<skills></skills>\n", markdownFormat: "",
+ } {
+		data, err := Render(nil, format)
+		require.NoError(t, err)
+		assert.Equal(t, expected, string(data))
+	}
+
+	_, err := Render(nil, "invalid")
+	require.Error(t, err)
+}
+
+func TestScanPathOrderingAndExclusion(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+
+	valid := "---\nname: duplicate\ndescription: text\n---\n"
+	for _, path := range []string{samplePathA, "a-/SKILL.md", "bad/SKILL.md", ".hidden/SKILL.md"} {
+		writeSkill(t, root, path, valid)
+	}
+
+	writeSkill(t, root, "bad/SKILL.md", "broken")
+	skills, err := Scan(root, Options{Ignore: []string{"bad"}, Allow: nil})
+	require.NoError(t, err)
+	require.Len(t, skills, 2)
+	assert.Equal(t, "a-/SKILL.md", skills[0].Path)
+	assert.Equal(t, samplePathA, skills[1].Path)
+	writeSkill(t, root, "bad/SKILL.md", valid)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "link"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(root, "a", "SKILL.md"), filepath.Join(root, "link", "SKILL.md")))
+	skills, err = GetSkills(root)
+	require.NoError(t, err)
+	assert.Len(t, skills, 3)
+	skills, err = Scan(root, Options{Ignore: []string{"."}, Allow: nil})
+	require.NoError(t, err)
+	assert.Empty(t, skills)
+}
+
+func TestMarkdownEscaping(t *testing.T) {
+	t.Parallel()
+
+	skill := Skill{Name: "*name* <tag>", Description: "a\nb [link](url)", Path: "a`b/SKILL.md", Body: ""}
+	data, err := Render([]Skill{skill}, markdownFormat)
+	require.NoError(t, err)
+	assert.Equal(t, "- **\\*name\\* &lt;tag&gt;** (`` a`b/SKILL.md ``): a b \\[link\\](url)\n", string(data))
+}
+
+func TestSavedFixtures(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join("..", "testdata")
+	skills, err := GetSkills(filepath.Join(root, "skills"))
+	require.NoError(t, err)
+	require.Len(t, skills, 3)
+
+	for _, format := range []string{jsonFormat, xmlFormat, markdownFormat} {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+
+			extension := format
+			if format == markdownFormat {
+				extension = "md"
+			}
+
+			expected, readErr := fs.ReadFile(os.DirFS(filepath.Join(root, "expected")), "default."+extension)
+			require.NoError(t, readErr)
+
+			actual, renderErr := Render(skills, format)
+			require.NoError(t, renderErr)
+			assert.Equal(t, string(expected), string(actual))
+		})
+	}
+
+	for _, name := range []string{"duplicate", "missing-description", "mixed"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			result, scanErr := GetSkills(filepath.Join(root, "invalid", name))
+			require.ErrorIs(t, scanErr, ErrInvalidSkill)
+			assert.Nil(t, result)
+		})
+	}
+
+	empty, err := GetSkills(filepath.Join(root, "empty"))
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}
