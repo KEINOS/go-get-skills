@@ -49,12 +49,9 @@ getskills --format markdown --allow .agents --ignore .agents/archive ./skills
 | `--version` | Show the version embedded in Go build information |
 
 - Note that paths containing spaces must be quoted.
-- DIRECTORY accepts `~` and `~/...` even inside quotes, for example `getskills "~/Skills/go"`. Expansion applies only to DIRECTORY; allow/ignore paths remain relative to it. `~username` and environment-variable expressions are not expanded.
-- Explicit ignore rules always override allow rules.
-- `--allow .agents` permits `.agents`, while hidden directories beneath it still require their own allow rules.
-- Allowing a nested path also permits traversal through its hidden ancestors.
+- Dot files/directories are excluded by default. Use `--allow` to permit them.
+- Explicit ignore rules (`--ignore`) always override allow rules.
 - The command recursively finds files named exactly `SKILL.md`.
-- Hidden files and directories, including `.git`, are excluded by default.
 - Descendant symbolic links are not followed, even when allowed; the specified root itself may be a symbolic link or alias.
 
 ## Install
