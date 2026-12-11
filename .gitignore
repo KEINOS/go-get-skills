@@ -66,3 +66,9 @@
 !/testdata/invalid/mixed/a-good/SKILL.md
 !/testdata/invalid/mixed/z-bad/SKILL.md
 !/testdata/empty/.keep
+
+# GitHub Actions workflows.
+!/.github/
+!/.github/workflows/
+!/.github/workflows/unit-test.yml
+!/.github/workflows/lint-check.yml

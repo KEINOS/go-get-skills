@@ -1,0 +1,44 @@
+name: Unit and E2E tests
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check toolchain
+        run: |
+          go version
+          gcc --version
+      - name: Unit tests with race detector
+        run: go test -race ./...
+      - name: Build CLI
+        run: |
+          mkdir -p bin
+          binary_suffix=$(go env GOEXE)
+          go build -o "bin/getskills$binary_suffix" ./cmd/getskills
+      - name: E2E tests with race detector
+        run: |
+          # GITHUB_WORKSPACE uses a native absolute path on Windows.
+          binary_suffix=$(go env GOEXE)
+          export GETSKILLS_BIN="$GITHUB_WORKSPACE/bin/getskills$binary_suffix"
+          go test -tags=e2e -race -count=1 -run '^TestE2E' ./cmd/getskills
