@@ -1,34 +1,37 @@
 # Ignore everything by default, including files inside allowed directories.
 *
 
+# Add new files and their parent directories explicitly before staging them.
+
 # Repository and development configuration.
 !/.gitignore
 !/.editorconfig
 !/.golangci.yml
 !/.markdownlint-cli2.yaml
 !/.yamlfmt
-!/Makefile
-!/go.mod
 
-# Allow directory traversal, then allow individual source files explicitly.
+!/README.md
+!/LICENSE
+!/Makefile
+!/Dockerfile
+!/go.mod
+!/go.sum
+
+# Allow the main command
 !/cmd/
 !/cmd/getskills/
 !/cmd/getskills/main.go
+!/cmd/getskills/main_unit_test.go
+!/cmd/getskills/main_e2e_test.go
+
+# Allow the core package
 !/getskills/
 !/getskills/getskills.go
-
-# Add new files and their parent directories explicitly before staging them.
-
-# Initial implementation, tests, and dependency checksums.
-!/go.sum
 !/getskills/parser.go
 !/getskills/render.go
 !/getskills/getskills_unit_test.go
-!/cmd/getskills/main_unit_test.go
-!/README.md
 
-# Saved test corpus and real-command tests; bin/ stays ignored.
-!/cmd/getskills/main_e2e_test.go
+# Allow the testdata directory
 !/testdata/
 !/testdata/empty/
 !/testdata/expected/
@@ -63,6 +66,3 @@
 !/testdata/invalid/mixed/a-good/SKILL.md
 !/testdata/invalid/mixed/z-bad/SKILL.md
 !/testdata/empty/.keep
-
-# Project license.
-!/LICENSE
