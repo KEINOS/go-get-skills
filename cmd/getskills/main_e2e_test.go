@@ -58,7 +58,7 @@ func TestE2E(t *testing.T) {
 		{"missing field", []string{filepath.Join(fixtureRoot, "invalid", "missing-description")}, 1, "", "SKILL.md", false},
 		{"no partial catalogue", []string{filepath.Join(fixtureRoot, "invalid", "mixed")}, 1, "", "z-bad/SKILL.md", false},
 		{"invalid root", []string{filepath.Join(fixtureRoot, "missing")}, 1, "", "open root", false},
-		{"invalid format", []string{formatFlag, "csv"}, 2, "", "format", false},
+		{"invalid format", []string{formatFlag, invalidFormat}, 2, "", "format", false},
 		{"unknown flag", []string{"--unknown"}, 2, "", "flag", false},
 		{"invalid ignore", []string{ignoreFlag, outsideRule}, 2, "", "root", false},
 		{"invalid allow", []string{allowFlag, outsideRule}, 2, "", "root", false},
@@ -102,6 +102,12 @@ func assertE2E(t *testing.T, binary, fixtureRoot string, testCase e2eCase) {
 	if code != 0 {
 		assert.Empty(t, stdout.String())
 		assert.Contains(t, stderr.String(), testCase.expected)
+
+		if code == exitUsage {
+			assert.Contains(t, stderr.String(), usage)
+		} else {
+			assert.NotContains(t, stderr.String(), helpHeading)
+		}
 
 		return
 	}

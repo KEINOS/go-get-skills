@@ -24,7 +24,9 @@ type Skill struct {
 }
 
 // Options controls root-relative exclusions and explicit access to hidden directories.
-// Ignore takes precedence over Allow. Rules are literal paths, not glob patterns.
+// Ignore takes precedence over Allow. Rules are literal, case-sensitive paths,
+// not glob patterns. Allow also permits hidden ancestors of each allowed path,
+// including their own skills and visible descendants, but not other hidden children.
 type Options struct {
 	Ignore []string
 	Allow  []string

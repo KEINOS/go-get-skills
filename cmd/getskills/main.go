@@ -135,6 +135,9 @@ func writeOutput(stdout, stderr io.Writer, data []byte) int {
 
 func report(stderr io.Writer, err error, code int) int {
 	_, _ = fmt.Fprintln(stderr, "getskills:", err)
+	if code == exitUsage {
+		_, _ = io.WriteString(stderr, usage)
+	}
 
 	return code
 }

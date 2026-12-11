@@ -13,6 +13,10 @@ import (
 
 const samplePathA = "a/SKILL.md"
 
+const hiddenSkillPath = ".agents/SKILL.md"
+
+const visibleSkillPath = ".agents/visible/SKILL.md"
+
 const (
 	skillFilename  = "SKILL.md"
 	jsonFormat     = "json"
@@ -37,7 +41,7 @@ func TestScan(t *testing.T) {
 	valid := "---\nname: go\ndescription: |\n  Develop Go.\n  Run tests.\nextra: ignored\n---\nBody\n"
 	for _, path := range []string{
 		"SKILL.md", "z/SKILL.md", samplePathA, ".git/SKILL.md",
-		".agents/SKILL.md", ".agents/.hidden/SKILL.md", ".outer/.inner/skills/SKILL.md",
+		hiddenSkillPath, ".agents/.hidden/SKILL.md", ".outer/.inner/skills/SKILL.md",
 	} {
 		writeSkill(t, root, path, valid)
 	}
@@ -56,7 +60,7 @@ func TestScan(t *testing.T) {
 	skills, err = Scan(root, options)
 	require.NoError(t, err)
 	require.Len(t, skills, 4)
-	assert.Equal(t, ".agents/SKILL.md", skills[0].Path)
+	assert.Equal(t, hiddenSkillPath, skills[0].Path)
 	assert.Equal(t, ".outer/.inner/skills/SKILL.md", skills[1].Path)
 	skills, err = Scan(root, Options{Ignore: []string{hidden}, Allow: []string{hidden}})
 	require.NoError(t, err)
@@ -74,10 +78,10 @@ func TestInvalidFrontMatter(t *testing.T) {
 	for name, content := range map[string]string{
 		"missing": "No header\n", "unclosed": "---\nname: go\n", "invalid YAML": "---\nname: [\n---\n",
 		"missing description": "---\nname: go\n---\n", "non string": "---\nname: 42\ndescription: text\n---\n",
-		"blank":       "---\nname: ' '\ndescription: text\n---\n",
-		"duplicate":   "---\nname: go\nname: other\ndescription: text\n---\n",
-		"non mapping": "---\n- go\n---\n",
-		"unclosed final line": "---\nname: go",
+		"blank":                  "---\nname: ' '\ndescription: text\n---\n",
+		"duplicate":              "---\nname: go\nname: other\ndescription: text\n---\n",
+		"non mapping":            "---\n- go\n---\n",
+		"unclosed final line":    "---\nname: go",
 		"content after YAML end": "---\nname: go\ndescription: text\n...\nextra: document\n---\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -100,6 +104,53 @@ func TestScannerAccessFailure(t *testing.T) {
 	require.ErrorIs(t, err, fs.ErrPermission)
 	assert.Contains(t, err.Error(), `access "a/SKILL.md"`)
 	assert.Empty(t, scan.skills)
+}
+
+func TestScanHiddenAncestors(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	for _, path := range []string{
+		hiddenSkillPath, visibleSkillPath, ".agents/.nested/SKILL.md", ".agents/.other/SKILL.md",
+	} {
+		writeSkill(t, root, path, "---\nname: go\ndescription: text\n---\n")
+	}
+
+	for _, testCase := range []struct {
+		name     string
+		allowed  string
+		expected []string
+	}{
+		{"parent", ".agents", []string{hiddenSkillPath, visibleSkillPath}},
+		{"nested", ".agents/.nested", []string{
+			".agents/.nested/SKILL.md", hiddenSkillPath, visibleSkillPath,
+		}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			skills, err := Scan(root, Options{Ignore: nil, Allow: []string{testCase.allowed}})
+			require.NoError(t, err)
+
+			paths := make([]string, 0, len(skills))
+			for _, skill := range skills {
+				paths = append(paths, skill.Path)
+			}
+
+			assert.Equal(t, testCase.expected, paths)
+		})
+	}
+}
+
+func TestScanRuleCase(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeSkill(t, root, samplePathA, "---\nname: go\ndescription: text\n---\n")
+
+	skills, err := Scan(root, Options{Ignore: []string{"A"}, Allow: nil})
+	require.NoError(t, err)
+	require.Len(t, skills, 1)
+	assert.Equal(t, samplePathA, skills[0].Path)
 }
 
 func TestScannerReadFailure(t *testing.T) {
@@ -165,8 +216,8 @@ func TestRender(t *testing.T) {
 	}
 
 	for format, expected := range map[string]string{
- jsonFormat: "[]\n", xmlFormat: "<skills></skills>\n", markdownFormat: "",
- } {
+		jsonFormat: "[]\n", xmlFormat: "<skills></skills>\n", markdownFormat: "",
+	} {
 		data, err := Render(nil, format)
 		require.NoError(t, err)
 		assert.Equal(t, expected, string(data))

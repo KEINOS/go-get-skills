@@ -31,10 +31,15 @@ func Render(skills []Skill, format string) ([]byte, error) {
 		}{XMLName: xml.Name{Space: "", Local: "skills"}, Skills: skills}
 		data, err = xml.Marshal(document)
 	case "markdown":
+		replacer := strings.NewReplacer(
+			"&", "&amp;", "<", "&lt;", ">", "&gt;", "\\", "\\\\",
+			"*", "\\*", "_", "\\_", "`", "\\`", "[", "\\[", "]", "\\]",
+		)
+
 		var output strings.Builder
 		for _, skill := range skills {
 			fmt.Fprintf(&output, "- **%s** (%s): %s\n",
-				markdownText(skill.Name), markdownCode(skill.Path), markdownText(skill.Description))
+				markdownText(skill.Name, replacer), markdownCode(skill.Path), markdownText(skill.Description, replacer))
 		}
 
 		return []byte(output.String()), nil
@@ -49,12 +54,8 @@ func Render(skills []Skill, format string) ([]byte, error) {
 	return []byte(string(data) + "\n"), nil
 }
 
-func markdownText(text string) string {
+func markdownText(text string, replacer *strings.Replacer) string {
 	text = strings.Join(strings.Fields(text), " ")
-	replacer := strings.NewReplacer(
-		"&", "&amp;", "<", "&lt;", ">", "&gt;", "\\", "\\\\",
-		"*", "\\*", "_", "\\_", "`", "\\`", "[", "\\[", "]", "\\]",
-	)
 
 	return replacer.Replace(text)
 }

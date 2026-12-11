@@ -51,8 +51,10 @@ getskills --format markdown --allow .agents --ignore .agents/archive ./skills
 - Note that paths containing spaces must be quoted.
 - Dot files/directories are excluded by default. Use `--allow` to permit them.
 - Explicit ignore rules (`--ignore`) always override allow rules.
-- Rules are literal root-relative paths, not glob patterns.
+- Rules are literal, case-sensitive root-relative paths, not glob patterns. Match the spelling of the discovered paths, even on a case-insensitive filesystem.
 - Allowing a hidden directory does not allow its nested hidden directories. For example, use `--allow .agents --allow .agents/.nested` to include both.
+- A deeper allowance such as `--allow .agents/.nested` also allows its hidden ancestors. This can include `.agents/SKILL.md` and skills in visible descendants of `.agents`; unrelated hidden directories remain excluded.
+- `--ignore .` excludes all skills and returns an empty catalogue when the root is accessible and the options are valid.
 - The command recursively finds files named exactly `SKILL.md`.
 - Descendant symbolic links are not followed, even when allowed; the specified root itself may be a symbolic link or alias.
 
@@ -161,6 +163,8 @@ Metadata can be rendered in the following formats.
 | `0` | Success, including empty results, help, or version |
 | `1` | Discovery, read, parse, serialization, or output failure |
 | `2` | Invalid arguments, format, or exploration rules |
+
+Usage errors print a diagnostic followed by usage instructions to stderr. Other failures print a diagnostic without usage instructions. Argument, discovery, read, parse, and serialization errors produce no catalogue on stdout. An output failure may leave partial output.
 
 ## Go Package
 

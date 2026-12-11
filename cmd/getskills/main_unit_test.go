@@ -24,6 +24,7 @@ const (
 	versionFlag     = "--version"
 	markdownFormat  = "markdown"
 	invalidFlag     = "--foobar"
+	invalidFormat   = "csv"
 )
 
 //nolint:paralleltest // allowed due to temporary changing global values
@@ -66,7 +67,7 @@ func TestRun(t *testing.T) {
 		"short help":     {[]string{"-h"}, 0, helpHeading},
 		"version":        {[]string{versionFlag}, 0, "getskills"},
 		"unknown flag":   {[]string{"--unknown"}, 2, ""},
-		"invalid format": {[]string{formatFlag, "csv", root}, 2, ""},
+		"invalid format": {[]string{formatFlag, invalidFormat, root}, 2, ""},
 		"extra roots":    {[]string{root, root}, 2, ""},
 		"missing root":   {[]string{filepath.Join(root, "missing")}, 1, ""},
 		"invalid ignore": {[]string{ignoreFlag, outsideRule, root}, 2, ""},
@@ -85,9 +86,28 @@ func TestRun(t *testing.T) {
 			} else {
 				assert.Empty(t, stdout.String())
 				assert.NotEmpty(t, stderr.String())
+
+				if testCase.code == exitUsage {
+					assert.Contains(t, stderr.String(), usage)
+				} else {
+					assert.NotContains(t, stderr.String(), helpHeading)
+				}
 			}
 		})
 	}
+}
+
+func TestRunInvalidFormatBeforeScan(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+
+	missingRoot := filepath.Join(t.TempDir(), "missing")
+	code := run([]string{formatFlag, invalidFormat, missingRoot}, &stdout, &stderr)
+	assert.Equal(t, exitUsage, code)
+	assert.Empty(t, stdout.String())
+	assert.Contains(t, stderr.String(), "format must be")
+	assert.NotContains(t, stderr.String(), "open root")
 }
 
 func TestRunNoPartialOutput(t *testing.T) {
