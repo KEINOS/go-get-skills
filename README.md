@@ -62,12 +62,54 @@ Requires Go 1.27.4 or newer.
 go install "github.com/KEINOS/go-get-skills/cmd/getskills@latest"
 ```
 
-## Build
+## Docker
 
-To run without installing or build a temporary binary, run these commands from the local checkout.
+```shellsession
+$ # Build image
+$ docker build -t getskills:latest "https://github.com/KEINOS/go-get-skills.git"
+**snip**
+
+$ # Check CVE/Vulnerabilities
+$ docker scout cves getskills:latest
+    ✓ Image stored for indexing
+    ✓ Indexed 3 packages
+    ✓ Provenance obtained from attestation
+    ✓ No vulnerable package detected
+
+**snip**
+
+## Packages and Vulnerabilities
+
+  No vulnerable packages detected
+```
+
+```shellsession
+$ # Run container and show help
+$ docker run --rm getskills:latest -h
+Usage: getskills [OPTIONS] [DIRECTORY]
+Recursively list SKILL.md metadata. DIRECTORY defaults to .
+Options must precede DIRECTORY. Paths for --ignore and --allow are root-relative.
+  --format json|xml|markdown   Output format (default json)
+  --ignore PATH               Exclude a directory and descendants (repeatable)
+  --allow PATH                Allow a hidden directory (repeatable)
+  -h, --help                  Print help
+  --version                   Print version
+```
+
+```shellsession
+$ # Mount target data to '/data' and run
+$ docker run --rm -v "$(pwd)/testdata/skills:/data" getskills:latest
+[{"name":"archived","description":"Archived reference.","path":"archive/SKILL.md"},{"name":"docs","description":"Write clear documentation. Include examples.","path":"docs/SKILL.md"},{"name":"go","description":"Develop Go.\nRun tests.","path":"go/SKILL.md"}]
+```
+
+## Local Build
+
+To run without installing or build a temporary binary, clone the repo and run these commands from the local checkout.
 
 ```sh
+# Smoke test
 go run ./cmd/getskills --help
+# Build binary
 make build
 ./bin/getskills --help
 ```
