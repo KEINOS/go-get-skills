@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"testing"
 
@@ -199,5 +200,28 @@ func TestExpandHome(t *testing.T) {
 			require.NoError(t, expandErr)
 			assert.Equal(t, expected, actual)
 		})
+	}
+}
+
+func TestRunHomeLookupFailure(t *testing.T) {
+	variable := "HOME"
+
+	switch runtime.GOOS {
+	case "windows":
+		variable = "USERPROFILE"
+	case "plan9":
+		variable = "home"
+	case "android", "ios":
+		t.Skip("home lookup does not require an environment variable on this platform")
+	}
+
+	t.Setenv(variable, "")
+
+	for _, root := range []string{"~", "~/skills"} {
+		var stdout, stderr bytes.Buffer
+
+		assert.Equal(t, exitFailure, run([]string{root}, &stdout, &stderr), root)
+		assert.Empty(t, stdout.String(), root)
+		assert.Contains(t, stderr.String(), "resolve home directory:", root)
 	}
 }

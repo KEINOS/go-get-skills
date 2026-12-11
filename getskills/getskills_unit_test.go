@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,7 @@ import (
 const samplePathA = "a/SKILL.md"
 
 const (
+	skillFilename  = "SKILL.md"
 	jsonFormat     = "json"
 	xmlFormat      = "xml"
 	markdownFormat = "markdown"
@@ -75,6 +77,8 @@ func TestInvalidFrontMatter(t *testing.T) {
 		"blank":       "---\nname: ' '\ndescription: text\n---\n",
 		"duplicate":   "---\nname: go\nname: other\ndescription: text\n---\n",
 		"non mapping": "---\n- go\n---\n",
+		"unclosed final line": "---\nname: go",
+		"content after YAML end": "---\nname: go\ndescription: text\n...\nextra: document\n---\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -86,6 +90,33 @@ func TestInvalidFrontMatter(t *testing.T) {
 			assert.Contains(t, err.Error(), "SKILL.md")
 		})
 	}
+}
+
+func TestScannerAccessFailure(t *testing.T) {
+	t.Parallel()
+
+	scan := new(scanner)
+	err := scan.visit(samplePathA, nil, fs.ErrPermission)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.Contains(t, err.Error(), `access "a/SKILL.md"`)
+	assert.Empty(t, scan.skills)
+}
+
+func TestScannerReadFailure(t *testing.T) {
+	t.Parallel()
+
+	// Discovery succeeded, but the file disappeared before it could be read.
+	files := fstest.MapFS{skillFilename: new(fstest.MapFile)}
+	entries, err := fs.ReadDir(files, ".")
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	delete(files, skillFilename)
+
+	scan := scanner{directory: files, rules: Options{Ignore: nil, Allow: nil}, skills: nil}
+	err = scan.visit(skillFilename, entries[0], nil)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Contains(t, err.Error(), `read "SKILL.md"`)
+	assert.Empty(t, scan.skills)
 }
 
 func TestScanFailuresAndEmpty(t *testing.T) {

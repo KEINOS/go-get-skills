@@ -50,9 +50,9 @@ func Scan(root string, options Options) ([]Skill, error) {
 	}
 	defer func() { _ = directory.Close() }()
 
-	collector := scanner{directory: directory, rules: rules, skills: make([]Skill, 0)}
+	collector := scanner{directory: directory.FS(), rules: rules, skills: make([]Skill, 0)}
 
-	err = fs.WalkDir(directory.FS(), ".", collector.visit)
+	err = fs.WalkDir(collector.directory, ".", collector.visit)
 	if err != nil {
 		return nil, fmt.Errorf("scan %q: %w", root, err)
 	}
@@ -63,7 +63,7 @@ func Scan(root string, options Options) ([]Skill, error) {
 }
 
 type scanner struct {
-	directory *os.Root
+	directory fs.FS
 	rules     Options
 	skills    []Skill
 }
@@ -85,7 +85,7 @@ func (scan *scanner) visit(path string, entry fs.DirEntry, walkErr error) error 
 		return nil
 	}
 
-	content, err := scan.directory.ReadFile(filepath.FromSlash(path))
+	content, err := fs.ReadFile(scan.directory, path)
 	if err != nil {
 		return fmt.Errorf("read %q: %w", path, err)
 	}
