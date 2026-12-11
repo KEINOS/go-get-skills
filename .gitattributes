@@ -1,0 +1,2 @@
+# Keep text fixtures and command output byte comparisons consistent on every OS.
+* text=auto eol=lf

@@ -5,6 +5,7 @@
 
 # Repository and development configuration.
 !/.gitignore
+!/.gitattributes
 !/.editorconfig
 !/.golangci.yml
 !/.markdownlint-cli2.yaml
