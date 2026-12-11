@@ -153,3 +153,28 @@ func TestVersionFromBuildInfo(t *testing.T) {
 		})
 	}
 }
+
+func TestExpandHome(t *testing.T) {
+	t.Parallel()
+
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	for input, expected := range map[string]string{
+		"~":                       home,
+		"~/Skills/go":             filepath.Join(home, "Skills", "go"),
+		"~/Skills with spaces/go": filepath.Join(home, "Skills with spaces", "go"),
+		".":                       ".",
+		"./~/Skills":              "./~/Skills",
+		"~someone/Skills":         "~someone/Skills",
+		"/tmp/~/Skills":           "/tmp/~/Skills",
+	} {
+		t.Run(input, func(t *testing.T) {
+			t.Parallel()
+
+			actual, expandErr := expandHome(input)
+			require.NoError(t, expandErr)
+			assert.Equal(t, expected, actual)
+		})
+	}
+}

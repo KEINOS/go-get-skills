@@ -62,6 +62,7 @@ lint-yaml:
 build:
 	@mkdir -p bin
 	$(call run-check,build bin/getskills,go build -o ./bin/getskills ./cmd/getskills)
+	@chmod +x bin/getskills
 
 test-e2e: build
 	$(call run-check,command E2E,GETSKILLS_BIN="$(CURDIR)/bin/getskills" go test -tags=e2e -race -count=1 -run '^TestE2E' ./cmd/getskills)

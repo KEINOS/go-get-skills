@@ -26,6 +26,8 @@ type e2eCase struct {
 }
 
 func TestE2E(t *testing.T) {
+	const defaultGolden = "default.json"
+
 	t.Parallel()
 
 	binary := os.Getenv("GETSKILLS_BIN")
@@ -35,8 +37,11 @@ func TestE2E(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, testCase := range []e2eCase{
-		{"default directory", nil, 0, "default.json", ""},
-		{"json", []string{filepath.Join(fixtureRoot, "skills")}, 0, "default.json", ""},
+		{"default directory", nil, 0, defaultGolden, ""},
+		{"quoted home subdirectory", []string{"~/skills"}, 0, defaultGolden, ""},
+		{"quoted home", []string{ignoreFlag, "invalid", "~"}, 0, "", "skills/go/SKILL.md"},
+		{"quoted empty home path", []string{"~/empty"}, 0, "", "[]\n"},
+		{"json", []string{filepath.Join(fixtureRoot, "skills")}, 0, defaultGolden, ""},
 		{xmlFormat, []string{formatFlag, xmlFormat}, 0, "default.xml", ""},
 		{markdownFormat, []string{formatFlag, markdownFormat}, 0, "default.md", ""},
 		{"allow and ignore", []string{allowFlag, hiddenDirectory, ignoreFlag, "archive"}, 0, "allowed.json", ""},
@@ -74,6 +79,7 @@ func assertE2E(t *testing.T, binary, fixtureRoot string, testCase e2eCase) {
 	// #nosec G204 G702 -- make test-e2e supplies the trusted executable; arguments are fixed test cases.
 	command := exec.CommandContext(ctx, binary, testCase.args...)
 	command.Dir = filepath.Join(fixtureRoot, "skills")
+	command.Env = append(os.Environ(), "HOME="+fixtureRoot, "USERPROFILE="+fixtureRoot)
 
 	var stdout, stderr bytes.Buffer
 

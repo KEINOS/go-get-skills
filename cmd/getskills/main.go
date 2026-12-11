@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
+	"strings"
 
 	"github.com/KEINOS/go-get-skills/getskills"
 )
@@ -54,7 +56,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return writeOutput(stdout, stderr, []byte("getskills "+buildVersion()+"\n"))
 	}
 
-	skills, err := getskills.Scan(options.root, options.exploration)
+	root, err := expandHome(options.root)
+	if err != nil {
+		return report(stderr, err, exitFailure)
+	}
+
+	skills, err := getskills.Scan(root, options.exploration)
 	if err != nil {
 		code := exitFailure
 		if errors.Is(err, getskills.ErrInvalidOptions) {
@@ -170,4 +177,21 @@ func versionFromBuildInfo(info *debug.BuildInfo) string {
 	}
 
 	return version
+}
+
+func expandHome(root string) (string, error) {
+	if root != "~" && !strings.HasPrefix(root, "~/") {
+		return root, nil
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+
+	if root == "~" {
+		return home, nil
+	}
+
+	return filepath.Join(home, root[2:]), nil
 }
