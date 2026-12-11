@@ -1,29 +1,11 @@
 # getskills
 
-List local AI skill (`SKILL.ms`) metadata as JSON, XML, or Markdown.
-
-## Install
-
-Requires Go 1.27.4 or newer.
-
-```sh
-go install "github.com/KEINOS/go-get-skills/cmd/getskills@latest"
-```
-
-## Build
-
-To run without installing or build a temporary binary, run these commands from the local checkout.
-
-```sh
-go run ./cmd/getskills --help
-make build
-./bin/getskills --help
-```
+`getskills` command lists all local AI skills (`SKILL.ms`) metadata as JSON, XML, or Markdown.
 
 ## Usage
 
 ```shellsession
-$ ./bin/getskills -h
+$ getskills -h
 Usage: getskills [OPTIONS] [DIRECTORY]
 Recursively list SKILL.md metadata. DIRECTORY defaults to .
 Options must precede DIRECTORY. Paths for --ignore and --allow are root-relative.
@@ -74,6 +56,24 @@ getskills --format markdown --allow .agents --ignore .agents/archive ./skills
 - The command recursively finds files named exactly `SKILL.md`.
 - Hidden files and directories, including `.git`, are excluded by default.
 - Descendant symbolic links are not followed, even when allowed; the specified root itself may be a symbolic link or alias.
+
+## Install
+
+Requires Go 1.27.4 or newer.
+
+```sh
+go install "github.com/KEINOS/go-get-skills/cmd/getskills@latest"
+```
+
+## Build
+
+To run without installing or build a temporary binary, run these commands from the local checkout.
+
+```sh
+go run ./cmd/getskills --help
+make build
+./bin/getskills --help
+```
 
 ## Skill Files
 
