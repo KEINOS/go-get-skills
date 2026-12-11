@@ -85,7 +85,7 @@ func TestInvalidFrontMatter(t *testing.T) {
 			root := t.TempDir()
 			writeSkill(t, root, "SKILL.md", content)
 			skills, err := GetSkills(root)
-			require.Error(t, err)
+			require.ErrorIs(t, err, ErrInvalidSkill)
 			assert.Nil(t, skills)
 			assert.Contains(t, err.Error(), "SKILL.md")
 		})
@@ -173,7 +173,7 @@ func TestRender(t *testing.T) {
 	}
 
 	_, err := Render(nil, "invalid")
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrInvalidFormat)
 }
 
 func TestScanPathOrderingAndExclusion(t *testing.T) {

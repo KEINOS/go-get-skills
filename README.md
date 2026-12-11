@@ -1,6 +1,6 @@
 # getskills
 
-`getskills` command lists all local AI skills (`SKILL.ms`) metadata as JSON, XML, or Markdown.
+`getskills` lists metadata from local AI skill files (`SKILL.md`) as JSON, XML, or Markdown.
 
 ## Usage
 
@@ -51,6 +51,8 @@ getskills --format markdown --allow .agents --ignore .agents/archive ./skills
 - Note that paths containing spaces must be quoted.
 - Dot files/directories are excluded by default. Use `--allow` to permit them.
 - Explicit ignore rules (`--ignore`) always override allow rules.
+- Rules are literal root-relative paths, not glob patterns.
+- Allowing a hidden directory does not allow its nested hidden directories. For example, use `--allow .agents --allow .agents/.nested` to include both.
 - The command recursively finds files named exactly `SKILL.md`.
 - Descendant symbolic links are not followed, even when allowed; the specified root itself may be a symbolic link or alias.
 
@@ -132,7 +134,7 @@ Full instructions go here.
 
 ## Output
 
-The retrieved info can be outputted in various format.
+Metadata can be rendered in the following formats.
 
 ### JSON (default)
 
@@ -149,7 +151,7 @@ The retrieved info can be outputted in various format.
 ### Markdown
 
 ```markdown
-- **go** (go/SKILL.md`): Develop and test Go modules. **snip**
+- **go** (`go/SKILL.md`): Develop and test Go modules. **snip**
 ```
 
 ### Exit code
@@ -198,7 +200,7 @@ skills := []getskills.Skill{goSkill}
 
 outFormat := "markdown" // choices: json, xml, markdown
 
-byteData, err := getskills.Render(skillData, outFormat)
+byteData, err := getskills.Render(skills, outFormat)
 ```
 
 Import `github.com/KEINOS/go-get-skills/getskills`. `GetSkills(directory)` uses default exploration rules. `Scan(directory, options)` accepts explicit rules. `Render(skills, format)` returns catalogue bytes. Each Skill includes Name, Description, Path, and Body; JSON/XML tags omit Body.

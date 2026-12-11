@@ -35,9 +35,9 @@ func GetSkills(root string) ([]Skill, error) {
 	return Scan(root, Options{Ignore: nil, Allow: nil})
 }
 
-// Scan reads skills in path order. Hidden entries and descendant symlinks are
-// excluded unless a hidden directory is explicitly allowed. No partial result
-// is returned when discovery, reading, or parsing fails.
+// Scan reads skills in path order. Hidden entries are excluded unless a hidden
+// directory is explicitly allowed. Descendant symlinks are always skipped.
+// No partial result is returned when discovery, reading, or parsing fails.
 func Scan(root string, options Options) ([]Skill, error) {
 	rules, err := normalizeOptions(options)
 	if err != nil {

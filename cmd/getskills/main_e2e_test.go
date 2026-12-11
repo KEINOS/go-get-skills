@@ -22,7 +22,8 @@ type e2eCase struct {
 	args     []string
 	code     int
 	golden   string
-	contains string
+	expected string
+	exact    bool
 }
 
 func TestE2E(t *testing.T) {
@@ -37,30 +38,32 @@ func TestE2E(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, testCase := range []e2eCase{
-		{"default directory", nil, 0, defaultGolden, ""},
-		{"quoted home subdirectory", []string{"~/skills"}, 0, defaultGolden, ""},
-		{"quoted home", []string{ignoreFlag, "invalid", "~"}, 0, "", "skills/go/SKILL.md"},
-		{"quoted empty home path", []string{"~/empty"}, 0, "", "[]\n"},
-		{"json", []string{filepath.Join(fixtureRoot, "skills")}, 0, defaultGolden, ""},
-		{xmlFormat, []string{formatFlag, xmlFormat}, 0, "default.xml", ""},
-		{markdownFormat, []string{formatFlag, markdownFormat}, 0, "default.md", ""},
-		{"allow and ignore", []string{allowFlag, hiddenDirectory, ignoreFlag, "archive"}, 0, "allowed.json", ""},
-		{"nested allow", []string{allowFlag, hiddenDirectory, allowFlag, ".agents/.nested"}, 0, "nested.json", ""},
-		{"ignore wins", []string{allowFlag, hiddenDirectory, ignoreFlag, hiddenDirectory}, 0, "ignored-allow.json", ""},
-		{"repeated ignore", []string{ignoreFlag, "archive", ignoreFlag, "docs"}, 0, "go-only.json", ""},
-		{"empty json", []string{filepath.Join(fixtureRoot, "empty")}, 0, "", "[]\n"},
-		{"empty xml", []string{formatFlag, xmlFormat, filepath.Join(fixtureRoot, "empty")}, 0, "", "<skills></skills>\n"},
-		{"empty markdown", []string{formatFlag, markdownFormat, filepath.Join(fixtureRoot, "empty")}, 0, "", ""},
-		{"duplicate key", []string{filepath.Join(fixtureRoot, "invalid", "duplicate")}, 1, "", "SKILL.md"},
-		{"missing field", []string{filepath.Join(fixtureRoot, "invalid", "missing-description")}, 1, "", "SKILL.md"},
-		{"no partial catalogue", []string{filepath.Join(fixtureRoot, "invalid", "mixed")}, 1, "", "z-bad/SKILL.md"},
-		{"invalid root", []string{filepath.Join(fixtureRoot, "missing")}, 1, "", "open root"},
-		{"invalid format", []string{formatFlag, "csv"}, 2, "", "format"},
-		{"unknown flag", []string{"--unknown"}, 2, "", "flag"},
-		{"invalid ignore", []string{ignoreFlag, outsideRule}, 2, "", "root"},
-		{"invalid allow", []string{allowFlag, outsideRule}, 2, "", "root"},
-		{"help", []string{"--help"}, 0, "", helpHeading},
-		{"version", []string{versionFlag}, 0, "", "getskills"},
+		{"default directory", nil, 0, defaultGolden, "", false},
+		{"quoted home subdirectory", []string{"~/skills"}, 0, defaultGolden, "", false},
+		{"quoted home", []string{ignoreFlag, "invalid", "~"}, 0, "", "skills/go/SKILL.md", false},
+		{"quoted empty home path", []string{"~/empty"}, 0, "", "[]\n", true},
+		{"json", []string{filepath.Join(fixtureRoot, "skills")}, 0, defaultGolden, "", false},
+		{xmlFormat, []string{formatFlag, xmlFormat}, 0, "default.xml", "", false},
+		{markdownFormat, []string{formatFlag, markdownFormat}, 0, "default.md", "", false},
+		{"allow and ignore", []string{allowFlag, hiddenDirectory, ignoreFlag, "archive"}, 0, "allowed.json", "", false},
+		{"nested allow", []string{allowFlag, hiddenDirectory, allowFlag, ".agents/.nested"}, 0, "nested.json", "", false},
+		{"ignore wins", []string{allowFlag, hiddenDirectory, ignoreFlag, hiddenDirectory},
+			0, "ignored-allow.json", "", false},
+		{"repeated ignore", []string{ignoreFlag, "archive", ignoreFlag, "docs"}, 0, "go-only.json", "", false},
+		{"empty json", []string{filepath.Join(fixtureRoot, "empty")}, 0, "", "[]\n", true},
+		{"empty xml", []string{formatFlag, xmlFormat, filepath.Join(fixtureRoot, "empty")},
+			0, "", "<skills></skills>\n", true},
+		{"empty markdown", []string{formatFlag, markdownFormat, filepath.Join(fixtureRoot, "empty")}, 0, "", "", true},
+		{"duplicate key", []string{filepath.Join(fixtureRoot, "invalid", "duplicate")}, 1, "", "SKILL.md", false},
+		{"missing field", []string{filepath.Join(fixtureRoot, "invalid", "missing-description")}, 1, "", "SKILL.md", false},
+		{"no partial catalogue", []string{filepath.Join(fixtureRoot, "invalid", "mixed")}, 1, "", "z-bad/SKILL.md", false},
+		{"invalid root", []string{filepath.Join(fixtureRoot, "missing")}, 1, "", "open root", false},
+		{"invalid format", []string{formatFlag, "csv"}, 2, "", "format", false},
+		{"unknown flag", []string{"--unknown"}, 2, "", "flag", false},
+		{"invalid ignore", []string{ignoreFlag, outsideRule}, 2, "", "root", false},
+		{"invalid allow", []string{allowFlag, outsideRule}, 2, "", "root", false},
+		{"help", []string{"--help"}, 0, "", helpHeading, false},
+		{"version", []string{versionFlag}, 0, "", "getskills", false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -98,7 +101,7 @@ func assertE2E(t *testing.T, binary, fixtureRoot string, testCase e2eCase) {
 
 	if code != 0 {
 		assert.Empty(t, stdout.String())
-		assert.Contains(t, stderr.String(), testCase.contains)
+		assert.Contains(t, stderr.String(), testCase.expected)
 
 		return
 	}
@@ -119,9 +122,11 @@ func assertE2E(t *testing.T, binary, fixtureRoot string, testCase e2eCase) {
 		return
 	}
 
-	assert.Contains(t, stdout.String(), testCase.contains)
+	if testCase.exact {
+		assert.Equal(t, testCase.expected, stdout.String())
 
-	if testCase.name == "empty markdown" {
-		assert.Empty(t, stdout.String())
+		return
 	}
+
+	assert.Contains(t, stdout.String(), testCase.expected)
 }
