@@ -1,6 +1,6 @@
 # getskills
 
-List local AI skill metadata as JSON, XML, or Markdown. Give the catalogue to a skill selector such as Jev, then let your harness load the selected instructions. The command does not call an AI service.
+List local AI skill (`SKILL.ms`) metadata as JSON, XML, or Markdown.
 
 ## Install
 
