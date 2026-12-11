@@ -31,6 +31,8 @@ Options must precede DIRECTORY. Paths for --ignore and --allow are root-relative
 
 var errArguments = errors.New("expected at most one DIRECTORY")
 
+var osExit = os.Exit //nolint:gochecknoglobals // allow due to testing osExit
+
 type commandOptions struct {
 	format      string
 	root        string
@@ -39,7 +41,7 @@ type commandOptions struct {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	osExit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

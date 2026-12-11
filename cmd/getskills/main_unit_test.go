@@ -22,7 +22,30 @@ const (
 	helpHeading     = "Usage:"
 	versionFlag     = "--version"
 	markdownFormat  = "markdown"
+	invalidFlag     = "--foobar"
 )
+
+//nolint:paralleltest // allowed due to temporary changing global values
+func Test_main(t *testing.T) {
+	oldOsExit := osExit
+	oldArgs := os.Args
+
+	t.Cleanup(func() {
+		osExit = oldOsExit
+		os.Args = oldArgs
+	})
+
+	// mock osExit to panic
+	osExit = func(code int) {
+		panic(code)
+	}
+
+	os.Args = []string{t.Name(), invalidFlag}
+
+	require.PanicsWithValue(t, exitUsage, func() {
+		main()
+	}, "main() should panic due to osExit")
+}
 
 func TestRun(t *testing.T) {
 	t.Parallel()
