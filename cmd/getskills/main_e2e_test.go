@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"debug/buildinfo"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -97,6 +98,12 @@ func assertE2E(t *testing.T, binary, fixtureRoot string, testCase e2eCase) {
 	}
 
 	assert.Empty(t, stderr.String())
+
+	if len(testCase.args) == 1 && testCase.args[0] == versionFlag {
+		info, err := buildinfo.ReadFile(binary)
+		require.NoError(t, err)
+		assert.Equal(t, "getskills "+versionFromBuildInfo(info)+"\n", stdout.String())
+	}
 
 	if testCase.golden != "" {
 		expected, readErr := fs.ReadFile(os.DirFS(filepath.Join(fixtureRoot, "expected")), testCase.golden)

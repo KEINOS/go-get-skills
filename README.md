@@ -35,11 +35,13 @@ DIRECTORY defaults to the current directory. Place options before DIRECTORY; use
 | `--ignore PATH` | Exclude a root-relative directory and all descendants; repeatable |
 | `--allow PATH` | Include a specified hidden directory; repeatable |
 | `-h`, `--help` | Show help |
-| `--version` | Show the command version |
+| `--version` | Show the version embedded in Go build information |
 
 Rules use literal paths relative to DIRECTORY, without glob expansion. Absolute paths and paths escaping the root are rejected. Explicit ignore rules always override allow rules. `--allow .agents` permits `.agents`, while hidden directories beneath it still require their own allow rules. Allowing a nested path also permits traversal through its hidden ancestors.
 
 The command recursively finds files named exactly `SKILL.md`. Hidden files and directories, including `.git`, are excluded by default. Descendant symbolic links are not followed, even when allowed; the specified root itself may be a symbolic link or alias.
+
+Version information comes from `runtime/debug.ReadBuildInfo`. Module builds report their embedded module version. Local development builds without a module version report `(devel)`, the VCS revision when available, and `+dirty` when the build records local modifications. Builds without embedded build information report `unknown`; no release version is hardcoded.
 
 ## Skill Files
 

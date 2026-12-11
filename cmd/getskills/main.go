@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 
 	"github.com/KEINOS/go-get-skills/getskills"
 )
 
 const (
-	version     = "0.1.0-dev"
-	exitFailure = 1
-	exitUsage   = 2
-	usage       = `Usage: getskills [OPTIONS] [DIRECTORY]
+	developmentVersion = "(devel)"
+	exitFailure        = 1
+	exitUsage          = 2
+	usage              = `Usage: getskills [OPTIONS] [DIRECTORY]
 Recursively list SKILL.md metadata. DIRECTORY defaults to .
 Options must precede DIRECTORY. Paths for --ignore and --allow are root-relative.
   --format json|xml|markdown   Output format (default json)
@@ -50,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if options.version {
-		return writeOutput(stdout, stderr, []byte("getskills "+version+"\n"))
+		return writeOutput(stdout, stderr, []byte("getskills "+buildVersion()+"\n"))
 	}
 
 	skills, err := getskills.Scan(options.root, options.exploration)
@@ -127,4 +128,46 @@ func report(stderr io.Writer, err error, code int) int {
 	_, _ = fmt.Fprintln(stderr, "getskills:", err)
 
 	return code
+}
+
+func buildVersion() string {
+	info, _ := debug.ReadBuildInfo()
+
+	return versionFromBuildInfo(info)
+}
+
+func versionFromBuildInfo(info *debug.BuildInfo) string {
+	if info == nil {
+		return "unknown"
+	}
+
+	version := info.Main.Version
+	if version != "" && version != developmentVersion {
+		return version
+	}
+
+	var (
+		revision string
+		modified bool
+	)
+
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			modified = setting.Value == "true"
+		}
+	}
+
+	version = developmentVersion
+	if revision != "" {
+		version += " " + revision
+	}
+
+	if modified {
+		version += "+dirty"
+	}
+
+	return version
 }

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,7 +13,7 @@ import (
 )
 
 const (
- xmlFormat = "xml"
+	xmlFormat       = "xml"
 	ignoreFlag      = "--ignore"
 	formatFlag      = "--format"
 	allowFlag       = "--allow"
@@ -35,7 +36,7 @@ func TestRun(t *testing.T) {
 		contains string
 	}{
 		"json":           {[]string{root}, 0, `"name":"go"`},
-		xmlFormat:            {[]string{formatFlag, xmlFormat, root}, 0, "<skills>"},
+		xmlFormat:        {[]string{formatFlag, xmlFormat, root}, 0, "<skills>"},
 		markdownFormat:   {[]string{"--format=markdown", root}, 0, "**go**"},
 		"help":           {[]string{"--help"}, 0, helpHeading},
 		"short help":     {[]string{"-h"}, 0, helpHeading},
@@ -112,4 +113,43 @@ func TestRunWriteFailure(t *testing.T) {
 	var stderr bytes.Buffer
 	assert.Equal(t, exitFailure, run([]string{versionFlag}, shortWriter{}, &stderr))
 	assert.Contains(t, stderr.String(), io.ErrShortWrite.Error())
+}
+
+func TestVersionFromBuildInfo(t *testing.T) {
+	const (
+		revision    = "abcdef"
+		revisionKey = "vcs.revision"
+	)
+
+	t.Parallel()
+	assert.Equal(t, "unknown", versionFromBuildInfo(nil))
+
+	for _, testCase := range []struct {
+		name          string
+		moduleVersion string
+		settings      []debug.BuildSetting
+		expected      string
+	}{
+		{"release", "v1.2.3", nil, "v1.2.3"},
+		{"pseudo version", "v0.0.0-20261211000000-abcdef123456", nil, "v0.0.0-20261211000000-abcdef123456"},
+		{"local", developmentVersion, nil, developmentVersion},
+		{"missing version", "", nil, developmentVersion},
+		{"revision", developmentVersion, []debug.BuildSetting{{Key: revisionKey, Value: revision}}, "(devel) abcdef"},
+		{"dirty", developmentVersion, []debug.BuildSetting{
+			{Key: "vcs.modified", Value: "true"}, {Key: revisionKey, Value: revision},
+		}, "(devel) abcdef+dirty"},
+		{"clean", developmentVersion, []debug.BuildSetting{
+			{Key: revisionKey, Value: revision}, {Key: "vcs.modified", Value: "false"},
+		}, "(devel) abcdef"},
+		{"other settings", developmentVersion, []debug.BuildSetting{{Key: "GOOS", Value: "darwin"}}, developmentVersion},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			info := new(debug.BuildInfo)
+			info.Main.Version = testCase.moduleVersion
+			info.Settings = testCase.settings
+			assert.Equal(t, testCase.expected, versionFromBuildInfo(info))
+		})
+	}
 }
